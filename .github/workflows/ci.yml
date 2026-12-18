@@ -2,7 +2,7 @@ name: CI/CD
 
 on:
   push:
-    branches: [main, 'feat(implementacion)']
+    branches: [main, 'feat/**', 'feat(implementacion)']
   pull_request:
     branches: [main]
 
