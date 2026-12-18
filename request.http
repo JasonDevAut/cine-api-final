@@ -1,10 +1,13 @@
 ###############################################################################
-# api-cine (PARTE 2 de 4: seguridad, clientes y películas) · Pruebas con REST Client
+# api-cine (PARTE 3 de 4: salas, funciones y butacas) · Pruebas con REST Client
 #
 # Antes de empezar:
 #   1. bd-cine:  RESET_DB=1 docker compose up -d   (funciones de los próximos 7 días)
 #   2. api-cine: docker compose up -d && npm run start:dev
 #   3. Tokens:   npm run login -- cliente1 / cliente2 / admin   (se guardan en .env)
+#
+# Función 14 = mañana 18:30, Sala 1 de Cine Centro. Butacas de la Sala 1: ids 1–80
+# (A1 = 1 … H10 = 80). D5 y D6 (35, 36) están vendidas en la carga inicial.
 ###############################################################################
 
 # URL de la API (.env → API_URL)
@@ -33,6 +36,18 @@ GET {{baseUrl}}/generos
 ### 1.5 Sedes (filtro de la cartelera)
 GET {{baseUrl}}/sedes
 
+### 1.6 Funciones próximas (todas)
+GET {{baseUrl}}/funciones
+
+### 1.7 Funciones filtradas por sede, película y fecha (YYYY-MM-DD)
+GET {{baseUrl}}/funciones?sedeId=1&peliculaId=4&fecha={{$localDatetime 'YYYY-MM-DD' 1 d}}
+
+### 1.8 Detalle de función
+GET {{baseUrl}}/funciones/{{funcionId}}
+
+### 1.9 Mapa de butacas (libre / bloqueada / reservada / vendida)
+GET {{baseUrl}}/funciones/{{funcionId}}/butacas
+
 ###############################################################################
 # 2. CLIENTE (token con rol Cliente)
 ###############################################################################
@@ -51,6 +66,41 @@ Content-Type: application/json
 ### 2.3 Perfil de cliente2 (lo da de alta)
 GET {{baseUrl}}/clientes/me
 Authorization: {{cliente2}}
+
+### 2.4 Bloquear butacas B2 y B3 (ids 12 y 13) durante 5 minutos — 200
+POST {{baseUrl}}/funciones/{{funcionId}}/butacas/bloquear
+Authorization: {{cliente1}}
+Content-Type: application/json
+
+{ "butacas": [12, 13] }
+
+### 2.5 DEMO CONCURRENCIA: cliente2 intenta bloquear la 13 (y la 14) — 409, no bloquea ninguna
+POST {{baseUrl}}/funciones/{{funcionId}}/butacas/bloquear
+Authorization: {{cliente2}}
+Content-Type: application/json
+
+{ "butacas": [13, 14] }
+
+### 2.6 El mapa muestra 12 y 13 como "bloqueada" y 14 sigue "libre"
+GET {{baseUrl}}/funciones/{{funcionId}}/butacas
+
+### 2.7 cliente2 intenta liberar la 13 de cliente1 — no la libera (liberadas: [])
+DELETE {{baseUrl}}/funciones/{{funcionId}}/butacas/bloquear
+Authorization: {{cliente2}}
+Content-Type: application/json
+
+{ "butacas": [13] }
+
+### 2.14 Bloquear y liberar todas mis butacas de la función
+POST {{baseUrl}}/funciones/{{funcionId}}/butacas/bloquear
+Authorization: {{cliente1}}
+Content-Type: application/json
+
+{ "butacas": [20, 21] }
+
+### 2.15 Liberar todos mis bloqueos (sin cuerpo)
+DELETE {{baseUrl}}/funciones/{{funcionId}}/butacas/bloquear
+Authorization: {{cliente1}}
 
 ###############################################################################
 # 3. ADMINISTRADOR (token con rol Admin)
@@ -81,6 +131,50 @@ Content-Type: application/json
 ### 3.3 Ver el cambio
 GET {{baseUrl}}/peliculas/{{pelicula.response.body.id}}
 
+### 3.4 Listar salas
+GET {{baseUrl}}/salas
+Authorization: {{admin}}
+
+### 3.5 Crear sala con 8 filas × 12 butacas (genera 96 butacas)
+# @name sala
+POST {{baseUrl}}/salas
+Authorization: {{admin}}
+Content-Type: application/json
+
+{ "sedeId": 2, "nombre": "Sala 3", "tipo": "3D", "filas": 8, "columnas": 12, "filasPreferenciales": ["G", "H"] }
+
+### 3.6 Editar sala
+PATCH {{baseUrl}}/salas/{{sala.response.body.id}}
+Authorization: {{admin}}
+Content-Type: application/json
+
+{ "nombre": "Sala 3 Premium" }
+
+### 3.7 Crear función (hora local de Lima) — 201
+# @name funcion
+POST {{baseUrl}}/funciones
+Authorization: {{admin}}
+Content-Type: application/json
+
+{
+  "peliculaId": {{pelicula.response.body.id}},
+  "salaId": {{sala.response.body.id}},
+  "fechaHoraInicio": "{{$localDatetime 'YYYY-MM-DD' 2 d}}T19:30:00",
+  "idioma": "subtitulada",
+  "precioBase": 26.5
+}
+
+### 3.8 Editar función
+PATCH {{baseUrl}}/funciones/{{funcion.response.body.id}}
+Authorization: {{admin}}
+Content-Type: application/json
+
+{ "precioBase": 28 }
+
+### 3.9 Eliminar función (sin reservas) — 204
+DELETE {{baseUrl}}/funciones/{{funcion.response.body.id}}
+Authorization: {{admin}}
+
 ### 3.10 Dar de baja la película (baja lógica) — 204
 DELETE {{baseUrl}}/peliculas/{{pelicula.response.body.id}}
 Authorization: {{admin}}
@@ -89,8 +183,25 @@ Authorization: {{admin}}
 # 4. CASOS DE ERROR
 ###############################################################################
 
+### 4.2 [400] Lista de butacas vacía
+POST {{baseUrl}}/funciones/{{funcionId}}/butacas/bloquear
+Authorization: {{cliente1}}
+Content-Type: application/json
+
+{ "butacas": [] }
+
+### 4.3 [400] Butacas repetidas
+POST {{baseUrl}}/funciones/{{funcionId}}/butacas/bloquear
+Authorization: {{cliente1}}
+Content-Type: application/json
+
+{ "butacas": [30, 30] }
+
 ### 4.4 [400] Id no numérico en la ruta
 GET {{baseUrl}}/peliculas/abc
+
+### 4.5 [400] Fecha mal formada
+GET {{baseUrl}}/funciones?fecha=20-12-2026
 
 ### 4.6 [400] Clasificación inválida
 POST {{baseUrl}}/peliculas
@@ -106,6 +217,13 @@ Content-Type: application/json
 
 { "dni": "1234abcd" }
 
+### 4.9 [400] Función en el pasado
+POST {{baseUrl}}/funciones
+Authorization: {{admin}}
+Content-Type: application/json
+
+{ "peliculaId": 1, "salaId": 1, "fechaHoraInicio": "2020-01-01T10:00:00", "idioma": "doblada", "precioBase": 18 }
+
 ### 4.11 [401] Token inválido
 GET {{baseUrl}}/clientes/me
 Authorization: Bearer token-invalido
@@ -120,9 +238,40 @@ Content-Type: application/json
 ### 4.16 [404] Película inexistente
 GET {{baseUrl}}/peliculas/9999
 
+### 4.17 [404] Función inexistente
+GET {{baseUrl}}/funciones/9999/butacas
+
+### 4.18 [404] Butaca de otra sala (81 es de la Sala 2)
+POST {{baseUrl}}/funciones/{{funcionId}}/butacas/bloquear
+Authorization: {{cliente1}}
+Content-Type: application/json
+
+{ "butacas": [81] }
+
+### 4.20 [409] Butaca vendida en la carga inicial (D5 = 35)
+POST {{baseUrl}}/funciones/{{funcionId}}/butacas/bloquear
+Authorization: {{cliente2}}
+Content-Type: application/json
+
+{ "butacas": [35] }
+
+### 4.24 [409] Función solapada con otra de la misma sala
+POST {{baseUrl}}/funciones
+Authorization: {{admin}}
+Content-Type: application/json
+
+{ "peliculaId": 1, "salaId": 1, "fechaHoraInicio": "{{$localDatetime 'YYYY-MM-DD' 1 d}}T16:00:00", "idioma": "doblada", "precioBase": 18 }
+
 ### 4.25 [409] DNI ya registrado por otro cliente (cliente de la carga inicial)
 PATCH {{baseUrl}}/clientes/me
 Authorization: {{cliente2}}
 Content-Type: application/json
 
 { "dni": "71234567" }
+
+### 4.28 [422] Bloquear butacas de una función que ya empezó (función 1 = hoy 15:00)
+POST {{baseUrl}}/funciones/1/butacas/bloquear
+Authorization: {{cliente1}}
+Content-Type: application/json
+
+{ "butacas": [1] }
