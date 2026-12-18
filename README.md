@@ -269,16 +269,19 @@ No hay pruebas unitarias ni de integración automatizadas (decisión del equipo)
 ## 12. Despliegue en Azure
 
 ```
-                         ┌──────────── Azure Container Apps (1 réplica) ────────────┐
-Internet ── HTTPS ──►    │  contenedor api (NestJS :3000) ── localhost:6379 ──► redis │
-                         └───────────────────────────┬──────────────────────────────┘
-                                                     │ TLS 1433
-                                          Azure SQL Database (CineDB)
-GitHub Actions ── OIDC ──► az containerapp update --image ghcr.io/<owner>/api-cine:<sha>
+                         ┌──────── Azure Container Apps (entorno express, 1 réplica) ────────┐
+Internet ── HTTPS ──►    │  contenedor api:  NestJS :3000 ── 127.0.0.1:6379 ──► redis-server   │
+                         │                   (docker/iniciar.sh arranca ambos procesos)       │
+                         └──────────────────────────────┬────────────────────────────────────┘
+                                                        │ TLS 1433
+                                             Azure SQL Database (CineDB)
+GitHub Actions ── OIDC ──► az containerapp update --image ghcr.io/<owner>/<repo>:<sha>
 ```
 
 - **Azure SQL Database** (oferta gratuita): datos persistentes y stored procedures.
-- **Azure Container Apps**: una app con **dos contenedores**, la API y Redis como *sidecar*. Comparten `localhost`, así que no hace falta exponer Redis. El máximo es **1 réplica**: con dos, cada una tendría su propio Redis y el bloqueo de butacas dejaría de ser compartido.
+- **Azure Container Apps**: una app con **un contenedor que corre la API y Redis embebido** (`REDIS_EMBEBIDO=true`). El máximo es **1 réplica**: con dos, cada una tendría su propio Redis y el bloqueo de butacas dejaría de ser compartido.
+
+> **¿Por qué Redis embebido?** La suscripción **Azure for Students** solo permite entornos de Container Apps **"express"**, que no admiten contenedores *sidecar* (`ExpressSidecarContainersNotSupported`) ni exponer Redis por TCP como otra app (`ExpressTcpIngressNotSupported`). Por eso `docker/iniciar.sh` arranca `redis-server` en `127.0.0.1` dentro del mismo contenedor, lo reinicia si se cae y luego arranca la API como proceso principal. En local nada cambia: Redis sigue en su propio contenedor (`docker-compose.yml`). Redis no persiste datos: si se reinicia, los catálogos se vuelven a cargar desde SQL Server y los bloqueos (5 min) se pierden, sin afectar la regla principal, que protegen el SP y el índice único.
 - **GitHub Actions**: compila, publica la imagen en GHCR y la despliega en cada merge a `main`.
 
 ### Paso 0: requisitos
@@ -294,9 +297,9 @@ Seguir **"Cargar la base en Azure SQL Database"** del README de [`bd-cine`](../b
 
 ### Paso 2: imagen en GHCR
 
-Hacer el merge del Pull Request a `main` (ver `PUBLICAR.md`): el job `cd` publica `ghcr.io/<usuario>/api-cine`. Luego, en GitHub → tu perfil → **Packages → api-cine → Package settings → Change visibility → Public**. Si se prefiere privada, completar `GHCR_USUARIO` y `GHCR_TOKEN` en el paso 3.
+Hacer el merge del Pull Request a `main`: el job `cd` publica la imagen con el nombre del repositorio, `ghcr.io/<usuario>/<repo>` (por ejemplo `ghcr.io/jasondevaut/cine-api-final`). Luego, en GitHub → tu perfil → **Packages → <repo> → Package settings → Change visibility → Public**. Si se prefiere privada, completar `GHCR_USUARIO` y `GHCR_TOKEN` en el paso 3.
 
-### Paso 3: crear la Container App (API + Redis)
+### Paso 3: crear la Container App (API con Redis embebido)
 
 ```bash
 cp azure/azure.env.example azure/azure.env     # completar: imagen, base de datos y Entra ID
@@ -319,8 +322,12 @@ Para `request.http`: `API_URL=https://<app>.<región>.azurecontainerapps.io` en 
 1. **Microsoft Entra ID → App registrations → New registration** → nombre `gh-api-cine-deploy` (sin URI de redirección). Anotar *Application (client) ID* y *Directory (tenant) ID*.
 2. En esa app: **Certificates & secrets → Federated credentials → Add credential**
    - Escenario: **GitHub Actions deploying Azure resources**
-   - Organización: tu usuario de GitHub · Repositorio: `api-cine`
+   - Organización: tu usuario de GitHub · Repositorio: el nombre del repo
+   - **Organization ID** y **Repository ID**: IDs numéricos de GitHub (los pide el formulario nuevo). Se obtienen con
+     `curl -s https://api.github.com/repos/<usuario>/<repo>` → `owner.id` y `id`
    - Tipo de entidad: **Environment** · Nombre: **`produccion`** (es el `environment` del job `deploy`)
+   - El *Subject identifier* queda con el formato con IDs, por ejemplo
+     `repo:<usuario>@<owner-id>/<repo>@<repo-id>:environment:produccion`, y GitHub Actions lo acepta
 3. **Grupo de recursos `rg-cine` → Access control (IAM) → Add role assignment** → rol **Contributor** → miembro `gh-api-cine-deploy`. El permiso queda limitado a ese grupo.
 4. En el repositorio de GitHub → **Settings → Secrets and variables → Actions**:
 
