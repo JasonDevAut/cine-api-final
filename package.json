@@ -14,7 +14,8 @@
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main.js",
     "lint": "oxlint --type-aware --deny-warnings src/ scripts/",
-    "format": "prettier --write \"src/**/*.ts\" \"scripts/**/*.mjs\""
+    "format": "prettier --write \"src/**/*.ts\" \"scripts/**/*.mjs\"",
+    "login": "node scripts/obtener-token.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.7.2",
