@@ -1,0 +1,71 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "env": { "node": true },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/no-floating-promises": "error",
+    "no-console": "error"
+  },
+  "overrides": [
+    {
+      "files": ["src/domain/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "regex": "^@nestjs/", "message": "domain no depende de NestJS." },
+              { "regex": "^(mssql|ioredis|passport.*|jwks-rsa|class-validator|class-transformer)$", "message": "domain no depende de librerías de infraestructura." },
+              { "regex": "(^|/)(application|infrastructure|presentation|modules)/", "message": "domain no importa capas externas." }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/application/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "regex": "^(mssql|ioredis|passport.*|jwks-rsa)$", "message": "application usa puertos del dominio, no librerías de infraestructura." },
+              { "regex": "(^|/)(infrastructure|presentation|modules)/", "message": "application solo depende de domain." }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/presentation/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "regex": "^(mssql|ioredis|jwks-rsa)$", "message": "presentation no accede a infraestructura directamente." },
+              { "regex": "(^|/)(infrastructure|modules)/", "message": "presentation depende de application y domain." }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/infrastructure/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "regex": "(^|/)(presentation|modules)/", "message": "infrastructure no depende de presentation ni de modules." }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["scripts/**/*.mjs"],
+      "rules": { "no-console": "off" }
+    }
+  ]
+}
