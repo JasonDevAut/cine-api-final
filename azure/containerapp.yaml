@@ -1,5 +1,10 @@
 # =============================================================================
-# Azure Container Apps: API + Redis (sidecar) en una sola réplica.
+# Azure Container Apps: API con Redis embebido (un solo contenedor, 1 réplica).
+#
+# La suscripción Azure for Students solo permite entornos "express", que no
+# admiten contenedores sidecar ni exponer Redis por TCP como otra app. Por eso
+# Redis corre dentro del contenedor de la API (REDIS_EMBEBIDO=true, ver
+# docker/iniciar.sh) y la API lo usa en 127.0.0.1:6379.
 # Plantilla SIN secretos: azure/crear-infraestructura.sh reemplaza los ${...}
 # con los valores de azure/azure.env (ese archivo no se versiona).
 # =============================================================================
@@ -21,12 +26,13 @@ ${REGISTRO}
     scale:
       minReplicas: ${MIN_REPLICAS}   # 0 = se apaga sin tráfico (casi gratis); 1 = siempre encendida (demo)
       maxReplicas: 1                 # ¡Siempre 1! Redis vive dentro de la réplica: con 2 réplicas habría 2 Redis
+                                     # y el bloqueo de butacas dejaría de ser compartido
     containers:
       - name: api
         image: ${IMAGE}
-        resources:
-          cpu: 0.5
-          memory: 1Gi
+        resources:            # API + Redis embebido
+          cpu: 0.75
+          memory: 1.5Gi
         env:
           - name: PORT
             value: "3000"
@@ -46,15 +52,11 @@ ${REGISTRO}
             value: ${DB_NAME}
           - name: DB_ENCRYPT
             value: "true"          # Azure SQL exige TLS
+          - name: REDIS_EMBEBIDO
+            value: "true"          # docker/iniciar.sh arranca Redis dentro del contenedor
           - name: REDIS_URL
-            value: redis://localhost:6379   # sidecar: misma réplica, misma red
+            value: redis://127.0.0.1:6379
           - name: ENTRA_TENANT_ID
             value: ${ENTRA_TENANT_ID}
           - name: ENTRA_CLIENT_ID
             value: ${ENTRA_CLIENT_ID}
-      - name: redis
-        image: docker.io/library/redis:7-alpine
-        args: ["redis-server", "--save", "", "--appendonly", "no"]
-        resources:
-          cpu: 0.25
-          memory: 0.5Gi

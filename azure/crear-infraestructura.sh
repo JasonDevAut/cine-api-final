@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Crea (o actualiza) la infraestructura de api-cine en Azure Container Apps:
-#   grupo de recursos → entorno de Container Apps → Container App (API + Redis)
+#   grupo de recursos → entorno de Container Apps → Container App (API con Redis embebido)
 #
 #   cp azure/azure.env.example azure/azure.env   # completar
 #   az login
@@ -77,7 +77,7 @@ if az containerapp show -n "$AZ_CONTAINERAPP" -g "$AZ_RESOURCE_GROUP" > /dev/nul
   echo ">> Actualizando la Container App $AZ_CONTAINERAPP"
   az containerapp update -n "$AZ_CONTAINERAPP" -g "$AZ_RESOURCE_GROUP" --yaml "$(ruta_az "$YAML")" --only-show-errors > /dev/null
 else
-  echo ">> Creando la Container App $AZ_CONTAINERAPP (API + Redis)"
+  echo ">> Creando la Container App $AZ_CONTAINERAPP (API con Redis embebido)"
   az containerapp create -n "$AZ_CONTAINERAPP" -g "$AZ_RESOURCE_GROUP" --yaml "$(ruta_az "$YAML")" --only-show-errors > /dev/null
 fi
 
