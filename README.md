@@ -1,39 +1,26 @@
-# api-cine · PARTE 2 de 4: Seguridad, clientes y películas
+# api-cine · PARTE 3 de 4: Salas, funciones y butacas
 
-Segunda entrega incremental del backend del **Sistema de Venta de Entradas de Cine**. Incluye todo lo de la **parte 1** más la autenticación con Microsoft Entra ID y la cartelera.
+Tercera entrega incremental del backend del **Sistema de Venta de Entradas de Cine**. Incluye todo lo de las **partes 1 y 2** más la programación de funciones y la elección de butacas sin que dos clientes tomen la misma.
 
 | Parte | Contenido |
 | --- | --- |
 | 1 | Fundamentos: configuración, logs, middlewares, errores, SQL Server, Redis, `/health` |
-| **2 (esta)** | + Seguridad con Microsoft Entra ID, clientes y películas (géneros, sedes, cartelera) con caché en Redis |
-| 3 | + Salas, funciones, precarga de catálogos, bloqueo de butacas en Redis y mapa de butacas |
+| 2 | + Seguridad con Microsoft Entra ID, clientes y películas (géneros, sedes, cartelera) con caché en Redis |
+| **3 (esta)** | + Salas, funciones, precarga de catálogos, bloqueo de butacas en Redis y mapa de butacas |
 | 4 | + Reservas, vencimiento, pagos (Factory), reportes, Docker, CI/CD y despliegue en Azure (proyecto completo) |
 
 ## Qué se agrega
 
-- **Microsoft Entra ID**: validación de JWT v2 con JWKS (`passport-jwt` + `jwks-rsa`), guards globales `JwtAuthGuard` y `RolesGuard`, decoradores `@Public`, `@Roles` y `@ClienteActual`.
-- **`npm run login -- cliente1 | cliente2 | admin`**: obtiene el token con Authorization Code + PKCE y lo guarda en `.env`.
-- **Clientes**: alta automática con el claim `oid` en el primer acceso; `GET/PATCH /clientes/me` (DNI y teléfono).
-- **Cartelera**:
-  - Públicos: `GET /peliculas`, `/peliculas/:id`, `/generos`, `/sedes`.
-  - Admin: `POST/PATCH/DELETE /peliculas` (la baja es lógica).
-- **Repository Pattern + Service Layer + DI**: interfaces en `domain/repositories`, implementación SQL en `infrastructure/persistence` y services en `application/services`, enlazados con tokens en `modules/`.
-- **DTOs** con `class-validator` (`application/dtos`).
-- **Caché en Redis**: películas, géneros y sedes se sirven desde Redis (TTL de 24 h) y se invalidan cuando un admin modifica una película.
+- **Salas** (admin): `GET/POST/PATCH /salas`. Al crear una sala se generan sus butacas (filas × columnas, con preferenciales y de discapacidad).
+- **Funciones**:
+  - Públicas: `GET /funciones?peliculaId=&sedeId=&fecha=` y `/funciones/:id`.
+  - Admin: `POST/PATCH/DELETE`. No se permiten funciones en el pasado ni solapadas en la misma sala.
+- **Precarga de catálogos en Redis**: al arrancar, `CatalogoPrecargaService` carga películas, géneros, sedes, salas y la distribución de butacas de cada sala. La cartelera de funciones se cachea 5 minutos.
+- **Bloqueo temporal de butacas en Redis** (`POST/DELETE /funciones/:id/butacas/bloquear`): scripts **Lua** atómicos. Se bloquean todas las butacas pedidas o ninguna, y solo el dueño puede liberar su bloqueo. Si otro cliente ya tiene la butaca, responde **409**. Si Redis no está disponible, responde **503**.
+- **Mapa de butacas** (`GET /funciones/:id/butacas`, público): libre / bloqueada / reservada / vendida. Combina la distribución de la sala (Redis), las ocupadas en la BD (caché de 60 s) y los bloqueos del momento.
 
-## Configuración de Entra ID
-
-Registro de aplicación `api-cine` con los roles `Admin` y `Cliente`, manifiesto con `requestedAccessTokenVersion: 2`, scope `access_as_user` y la plataforma de escritorio con `http://localhost:8400/callback`. El paso a paso está en el README de la parte 4 (sección 6).
+Pendiente para la parte 4: convertir los bloqueos en **reservas** (`sp_RegistrarReserva`), pagarlas (`sp_RegistrarPago`), el vencimiento y los reportes.
 
 ## Cómo ejecutar
 
-```bash
-cd ../bd-cine && docker compose up -d       # base de datos
-docker compose up -d                         # Redis
-cp .env.example .env                         # completar ENTRA_TENANT_ID y ENTRA_CLIENT_ID
-npm install
-npm run login -- cliente1 && npm run login -- cliente2 && npm run login -- admin
-npm run start:dev
-```
-
-Pruebas: `request.http` con las peticiones públicas, de cliente y de admin, y los errores 400, 401, 403, 404 y 409 de esta parte.
+Igual que la parte 2 (base de datos, Redis, `.env`, `npm run login` y `npm run start:dev`). En `request.http` está la **demo de concurrencia**: cliente1 bloquea la butaca y cliente2 recibe 409.
