@@ -59,7 +59,7 @@ const urlLogin = `${autoridad}/authorize?${new URLSearchParams({
   response_type: 'code',
   redirect_uri: REDIRECT_URI,
   response_mode: 'query',
-  scope: `${scope} openid profile`,
+  scope, // solo el access token de la API: no hace falta openid/profile (Microsoft Graph)
   code_challenge: challenge,
   code_challenge_method: 'S256',
   state,
@@ -99,7 +99,7 @@ const servidor = createServer(async (req, res) => {
         code,
         redirect_uri: REDIRECT_URI,
         code_verifier: verifier,
-        scope: `${scope} openid profile`,
+        scope, // solo el access token de la API: no hace falta openid/profile (Microsoft Graph)
       }),
     });
     const datos = await respuesta.json();

@@ -1,16 +1,20 @@
 ###############################################################################
-# api-cine (PARTE 3 de 4: salas, funciones y butacas) · Pruebas con REST Client
+# api-cine · Pruebas de endpoints con REST Client (VS Code: humao.rest-client)
 #
 # Antes de empezar:
 #   1. bd-cine:  RESET_DB=1 docker compose up -d   (funciones de los próximos 7 días)
 #   2. api-cine: docker compose up -d && npm run start:dev
 #   3. Tokens:   npm run login -- cliente1 / cliente2 / admin   (se guardan en .env)
 #
-# Función 14 = mañana 18:30, Sala 1 de Cine Centro. Butacas de la Sala 1: ids 1–80
-# (A1 = 1 … H10 = 80). D5 y D6 (35, 36) están vendidas en la carga inicial.
+# IDs de la carga inicial (con la base recién recreada):
+#   - Función 14 = mañana 18:30, Sala 1 de Cine Centro (2D, S/ 18).
+#     Ya tiene: D5, D6 (ids 35, 36) vendidas; C5, C6 (25, 26) de una reserva vencida.
+#   - Butacas de la Sala 1: ids 1–80 (A1 = 1 … H10 = 80); G y H son preferenciales (+20 %).
+#   - Butaca 81 pertenece a la Sala 2 (sirve para probar el 404).
+#   - Función 1 = hoy 15:00: después de esa hora ya empezó (422).
 ###############################################################################
 
-# URL de la API (.env → API_URL)
+# URL de la API: http://localhost:3000 en local o https://<app>.azurecontainerapps.io en Azure (.env → API_URL)
 @baseUrl = {{$dotenv API_URL}}
 @cliente1 = Bearer {{$dotenv TOKEN_CLIENTE1}}
 @cliente2 = Bearer {{$dotenv TOKEN_CLIENTE2}}
@@ -90,6 +94,37 @@ Authorization: {{cliente2}}
 Content-Type: application/json
 
 { "butacas": [13] }
+
+### 2.8 Registrar la reserva (queda pendiente hasta expiraEn) — 201
+# @name reserva
+POST {{baseUrl}}/reservas
+Authorization: {{cliente1}}
+Content-Type: application/json
+
+{ "funcionId": {{funcionId}}, "butacas": [12, 13] }
+
+### 2.9 Mis reservas
+GET {{baseUrl}}/reservas/mis-reservas
+Authorization: {{cliente1}}
+
+### 2.10 Detalle de la reserva
+GET {{baseUrl}}/reservas/{{reserva.response.body.reservaId}}
+Authorization: {{cliente1}}
+
+### 2.11 Pagar la reserva (pago simulado: tarjeta, yape o plin) — 200 con codigoQr
+# @name pago
+POST {{baseUrl}}/reservas/{{reserva.response.body.reservaId}}/pagar
+Authorization: {{cliente1}}
+Content-Type: application/json
+
+{ "metodo": "yape" }
+
+### 2.12 El mapa muestra 12 y 13 como "vendida"
+GET {{baseUrl}}/funciones/{{funcionId}}/butacas
+
+### 2.13 Cancelar la reserva (antes del inicio de la función): butacas libres otra vez
+PATCH {{baseUrl}}/reservas/{{reserva.response.body.reservaId}}/cancelar
+Authorization: {{cliente1}}
 
 ### 2.14 Bloquear y liberar todas mis butacas de la función
 POST {{baseUrl}}/funciones/{{funcionId}}/butacas/bloquear
@@ -179,9 +214,28 @@ Authorization: {{admin}}
 DELETE {{baseUrl}}/peliculas/{{pelicula.response.body.id}}
 Authorization: {{admin}}
 
+### 3.11 Reporte de ventas de hoy
+GET {{baseUrl}}/reportes/ventas
+Authorization: {{admin}}
+
+### 3.12 Reporte de ventas de una fecha
+GET {{baseUrl}}/reportes/ventas?fecha={{$localDatetime 'YYYY-MM-DD'}}
+Authorization: {{admin}}
+
+### 3.13 Un admin puede ver el detalle de cualquier reserva
+GET {{baseUrl}}/reservas/{{reserva.response.body.reservaId}}
+Authorization: {{admin}}
+
 ###############################################################################
 # 4. CASOS DE ERROR
 ###############################################################################
+
+### 4.1 [400] DTO inválido: campo no permitido (montoTotal)
+POST {{baseUrl}}/reservas
+Authorization: {{cliente1}}
+Content-Type: application/json
+
+{ "funcionId": {{funcionId}}, "butacas": [30], "montoTotal": 1 }
 
 ### 4.2 [400] Lista de butacas vacía
 POST {{baseUrl}}/funciones/{{funcionId}}/butacas/bloquear
@@ -217,12 +271,25 @@ Content-Type: application/json
 
 { "dni": "1234abcd" }
 
+### 4.8 [400] Método de pago inválido
+POST {{baseUrl}}/reservas/{{reserva.response.body.reservaId}}/pagar
+Authorization: {{cliente1}}
+Content-Type: application/json
+
+{ "metodo": "bitcoin" }
+
 ### 4.9 [400] Función en el pasado
 POST {{baseUrl}}/funciones
 Authorization: {{admin}}
 Content-Type: application/json
 
 { "peliculaId": 1, "salaId": 1, "fechaHoraInicio": "2020-01-01T10:00:00", "idioma": "doblada", "precioBase": 18 }
+
+### 4.10 [401] Sin token
+POST {{baseUrl}}/reservas
+Content-Type: application/json
+
+{ "funcionId": {{funcionId}}, "butacas": [30] }
 
 ### 4.11 [401] Token inválido
 GET {{baseUrl}}/clientes/me
@@ -234,6 +301,21 @@ Authorization: {{cliente1}}
 Content-Type: application/json
 
 { "titulo": "X", "duracionMin": 90, "clasificacion": "APT", "generoId": 1 }
+
+### 4.13 [403] Un cliente no puede ver el reporte de ventas
+GET {{baseUrl}}/reportes/ventas
+Authorization: {{cliente1}}
+
+### 4.14 [403] cliente2 no puede ver la reserva de cliente1
+GET {{baseUrl}}/reservas/{{reserva.response.body.reservaId}}
+Authorization: {{cliente2}}
+
+### 4.15 [403] cliente2 no puede pagar la reserva de cliente1
+POST {{baseUrl}}/reservas/{{reserva.response.body.reservaId}}/pagar
+Authorization: {{cliente2}}
+Content-Type: application/json
+
+{ "metodo": "plin" }
 
 ### 4.16 [404] Película inexistente
 GET {{baseUrl}}/peliculas/9999
@@ -248,12 +330,34 @@ Content-Type: application/json
 
 { "butacas": [81] }
 
+### 4.19 [404] Reserva inexistente
+GET {{baseUrl}}/reservas/99999
+Authorization: {{cliente1}}
+
 ### 4.20 [409] Butaca vendida en la carga inicial (D5 = 35)
 POST {{baseUrl}}/funciones/{{funcionId}}/butacas/bloquear
 Authorization: {{cliente2}}
 Content-Type: application/json
 
 { "butacas": [35] }
+
+### 4.21 [409] Reservar butacas sin bloquearlas antes
+POST {{baseUrl}}/reservas
+Authorization: {{cliente2}}
+Content-Type: application/json
+
+{ "funcionId": {{funcionId}}, "butacas": [40] }
+
+### 4.22 [409] Pagar una reserva que ya no está pendiente (ejecutar después de 2.11)
+POST {{baseUrl}}/reservas/{{reserva.response.body.reservaId}}/pagar
+Authorization: {{cliente1}}
+Content-Type: application/json
+
+{ "metodo": "yape" }
+
+### 4.23 [409] Cancelar una reserva ya cancelada (ejecutar después de 2.13)
+PATCH {{baseUrl}}/reservas/{{reserva.response.body.reservaId}}/cancelar
+Authorization: {{cliente1}}
 
 ### 4.24 [409] Función solapada con otra de la misma sala
 POST {{baseUrl}}/funciones
@@ -269,9 +373,53 @@ Content-Type: application/json
 
 { "dni": "71234567" }
 
+### 4.26 [409] Eliminar una función con reservas pagadas
+DELETE {{baseUrl}}/funciones/{{funcionId}}
+Authorization: {{admin}}
+
+### 4.27 [415] Content-Type distinto de application/json
+POST {{baseUrl}}/reservas
+Authorization: {{cliente1}}
+Content-Type: text/plain
+
+funcionId=14
+
 ### 4.28 [422] Bloquear butacas de una función que ya empezó (función 1 = hoy 15:00)
 POST {{baseUrl}}/funciones/1/butacas/bloquear
 Authorization: {{cliente1}}
 Content-Type: application/json
 
 { "butacas": [1] }
+
+###############################################################################
+# 5. DEMO DE VENCIMIENTO [410]
+#    Poner RESERVA_VENCIMIENTO_MINUTOS=1 en .env y reiniciar la API.
+#    Ejecutar 5.1 y 5.2, esperar un poco más de 1 minuto y ejecutar 5.3.
+#    (El job programado también la marca como vencida y libera la butaca.)
+###############################################################################
+
+### 5.1 Bloquear la butaca E7 (47)
+POST {{baseUrl}}/funciones/{{funcionId}}/butacas/bloquear
+Authorization: {{cliente2}}
+Content-Type: application/json
+
+{ "butacas": [47] }
+
+### 5.2 Reservarla (vence en 1 minuto)
+# @name reservaQueVence
+POST {{baseUrl}}/reservas
+Authorization: {{cliente2}}
+Content-Type: application/json
+
+{ "funcionId": {{funcionId}}, "butacas": [47] }
+
+### 5.3 [410] Pagar después del vencimiento: Gone y la butaca queda libre
+POST {{baseUrl}}/reservas/{{reservaQueVence.response.body.reservaId}}/pagar
+Authorization: {{cliente2}}
+Content-Type: application/json
+
+{ "metodo": "plin" }
+
+### 5.4 La reserva figura como "vencida"
+GET {{baseUrl}}/reservas/{{reservaQueVence.response.body.reservaId}}
+Authorization: {{cliente2}}

@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 package-lock.json
 dist/
 .env
@@ -7,3 +7,4 @@ coverage/
 *.tsbuildinfo
 azure/azure.env
 azure/.containerapp.generado.yaml
+.verif/

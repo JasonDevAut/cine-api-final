@@ -1,0 +1,60 @@
+# =============================================================================
+# Azure Container Apps: API + Redis (sidecar) en una sola réplica.
+# Plantilla SIN secretos: azure/crear-infraestructura.sh reemplaza los ${...}
+# con los valores de azure/azure.env (ese archivo no se versiona).
+# =============================================================================
+properties:
+  managedEnvironmentId: ${ENV_ID}
+  configuration:
+    activeRevisionsMode: Single
+    ingress:
+      external: true            # HTTPS público: https://<app>.<región>.azurecontainerapps.io
+      targetPort: 3000
+      transport: auto
+      allowInsecure: false
+    secrets:
+      - name: db-password
+        value: '${DB_PASSWORD}'
+${SECRETO_REGISTRO}
+${REGISTRO}
+  template:
+    scale:
+      minReplicas: ${MIN_REPLICAS}   # 0 = se apaga sin tráfico (casi gratis); 1 = siempre encendida (demo)
+      maxReplicas: 1                 # ¡Siempre 1! Redis vive dentro de la réplica: con 2 réplicas habría 2 Redis
+    containers:
+      - name: api
+        image: ${IMAGE}
+        resources:
+          cpu: 0.5
+          memory: 1Gi
+        env:
+          - name: PORT
+            value: "3000"
+          - name: NODE_ENV
+            value: production
+          - name: TZ
+            value: America/Lima
+          - name: DB_HOST
+            value: ${DB_HOST}
+          - name: DB_PORT
+            value: "1433"
+          - name: DB_USER
+            value: ${DB_USER}
+          - name: DB_PASSWORD
+            secretRef: db-password
+          - name: DB_NAME
+            value: ${DB_NAME}
+          - name: DB_ENCRYPT
+            value: "true"          # Azure SQL exige TLS
+          - name: REDIS_URL
+            value: redis://localhost:6379   # sidecar: misma réplica, misma red
+          - name: ENTRA_TENANT_ID
+            value: ${ENTRA_TENANT_ID}
+          - name: ENTRA_CLIENT_ID
+            value: ${ENTRA_CLIENT_ID}
+      - name: redis
+        image: docker.io/library/redis:7-alpine
+        args: ["redis-server", "--save", "", "--appendonly", "no"]
+        resources:
+          cpu: 0.25
+          memory: 0.5Gi

@@ -1,0 +1,10 @@
+node_modules
+dist
+logs
+.verif
+.env
+.git
+.github
+*.tsbuildinfo
+request.http
+README.md
