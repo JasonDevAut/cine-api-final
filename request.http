@@ -1,0 +1,24 @@
+###############################################################################
+# api-cine (PARTE 1 de 4) · Pruebas de endpoints con REST Client
+#
+# Esta parte solo tiene los fundamentos: configuración, logs, middlewares,
+# filtro de errores, conexión a SQL Server y Redis, y /health.
+#
+# Antes de empezar:
+#   1. bd-cine:  docker compose up -d
+#   2. api-cine: docker compose up -d && npm run start:dev
+###############################################################################
+
+@baseUrl = {{$dotenv API_URL}}
+
+### 1. Health: estado de la API, SQL Server y Redis — 200 (503 si alguno está caído)
+GET {{baseUrl}}/health
+
+### 2. [404] Ruta inexistente: formato estándar de error del DomainExceptionFilter
+GET {{baseUrl}}/no-existe
+
+### 3. [415] Middleware de validación: el cuerpo debe ser application/json
+POST {{baseUrl}}/health
+Content-Type: text/plain
+
+hola

@@ -1,0 +1,9 @@
+node_modules/
+package-lock.json
+dist/
+.env
+logs/
+coverage/
+*.tsbuildinfo
+azure/azure.env
+azure/.containerapp.generado.yaml
