@@ -2,7 +2,7 @@ import { IsOptional, Matches } from 'class-validator';
 
 export class ActualizarPerfilDto {
   @IsOptional()
-  @Matches(/^\d{8}$/, { message: 'dni debe tener exactamente 8 dígitos' })
+  @Matches(/^\d{9}$/, { message: 'dni debe tener exactamente 9 dígitos' })
   dni?: string;
 
   @IsOptional()
