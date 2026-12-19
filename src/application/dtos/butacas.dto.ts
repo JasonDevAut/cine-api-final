@@ -11,7 +11,7 @@ import { MAX_BUTACAS_POR_RESERVA, type EstadoButaca } from '../../domain/index.j
 
 export class BloquearButacasDto {
   @IsArray()
-  @ArrayMinSize(1, { message: 'Debe indicar al menos una butaca' })
+  @ArrayMinSize(1, { message: 'Debe enviar al menos una butaca' })
   @ArrayMaxSize(MAX_BUTACAS_POR_RESERVA, { message: `Máximo ${MAX_BUTACAS_POR_RESERVA} butacas` })
   @ArrayUnique({ message: 'La lista de butacas tiene IDs repetidos' })
   @IsInt({ each: true })
